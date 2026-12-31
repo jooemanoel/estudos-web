@@ -28,6 +28,8 @@ const props = defineProps({
 const emit = defineEmits(["concluida", "proxima", "player-visivel"]);
 
 const VELOCIDADES = [0.8, 1, 1.25, 1.5, 1.75, 2];
+// Leitura por voz desativada por enquanto (componentes mantidos para futuros podcasts).
+const LEITURA_POR_VOZ_ATIVA = false;
 const ativa = computed(() => aulaAtual.value?.id === props.aula.id);
 const aba = ref("texto"); // "texto" | "resumo"
 let rolado = null;
@@ -92,7 +94,7 @@ function ouvir() {
     <p class="detalhe disciplina-aula">{{ disciplina }}</p>
     <h2 class="titulo-aula-tela">{{ rotuloItem(aula) }} · {{ aula.titulo }}</h2>
 
-    <div v-if="suportado && textos.texto" ref="elPlayer" class="cartao-base player">
+    <div v-if="LEITURA_POR_VOZ_ATIVA && suportado && textos.texto" ref="elPlayer" class="cartao-base player">
       <div class="controles">
         <button class="pular" :disabled="!ativa" aria-label="Frase anterior" @click="pularFrases(-1)">‹ Anterior</button>
         <button class="tocar" :aria-label="ativa && tocando ? 'Pausar leitura' : 'Ouvir aula'" @click="ouvir">
