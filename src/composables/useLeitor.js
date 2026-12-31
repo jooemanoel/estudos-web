@@ -1,110 +1,180 @@
-// Leitor em voz alta (Web Speech API) para as aulas em Markdown.
-// Lê frase a frase a partir do aula.md (sem MP3 e sem roteiro.txt).
+// Player de áudio HTML5 para aulas em podcast/áudio (com Media Session API e sincronia de progresso).
 // Abrir uma aula sem dar play NÃO grava posição, preservando progresso de outro aparelho.
 import { ref } from "vue";
-import { extrairFrases } from "../nucleo/conteudo.js";
 import { atualizarAula, atualizarGeral, progresso } from "./useProgresso.js";
 
-export const suportado = typeof window !== "undefined" && "speechSynthesis" in window;
 export const aulaAtual = ref(null);
-export const frases = ref([]);
-export const indiceFrase = ref(0);
 export const tocando = ref(false);
+export const carregando = ref(false);
+export const posicao = ref(0);
+export const duracao = ref(0);
 export const velocidade = ref(progresso.value.velocidade ?? 1);
-export const erroVoz = ref(null);
+export const erroAudio = ref(null);
 
-let geracao = 0;
+let elemento = null;
+let ultimoSalvoEm = 0;
+let pendenteSeek = null;
 
-function escolherVozPt() {
-  if (!suportado) return null;
-  const vozes = window.speechSynthesis.getVoices();
-  return vozes.find((v) => /^pt[-_]BR/i.test(v.lang)) ?? vozes.find((v) => /^pt/i.test(v.lang)) ?? null;
+function garantirElemento() {
+  if (elemento || typeof Audio === "undefined") return elemento;
+  const el = new Audio();
+  el.preload = "metadata";
+
+  el.addEventListener("loadstart", () => {
+    carregando.value = true;
+    erroAudio.value = null;
+  });
+
+  el.addEventListener("loadedmetadata", () => {
+    carregando.value = false;
+    if (Number.isFinite(el.duration) && el.duration > 0) {
+      duracao.value = Math.floor(el.duration);
+    }
+    if (pendenteSeek != null && duracao.value > 0) {
+      el.currentTime = Math.min(pendenteSeek, Math.max(0, duracao.value - 2));
+      posicao.value = Math.floor(el.currentTime);
+      pendenteSeek = null;
+    }
+    el.playbackRate = velocidade.value;
+    atualizarMediaSession();
+  });
+
+  el.addEventListener("canplay", () => {
+    carregando.value = false;
+  });
+
+  el.addEventListener("play", () => {
+    tocando.value = true;
+    erroAudio.value = null;
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+  });
+
+  el.addEventListener("pause", () => {
+    tocando.value = false;
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
+    salvarPosicao(true);
+  });
+
+  el.addEventListener("timeupdate", () => {
+    posicao.value = Math.floor(el.currentTime || 0);
+    if (Number.isFinite(el.duration) && el.duration > 0) {
+      duracao.value = Math.floor(el.duration);
+    }
+    const agora = Date.now();
+    if (agora - ultimoSalvoEm >= 5000) salvarPosicao(false);
+  });
+
+  el.addEventListener("ended", () => {
+    tocando.value = false;
+    const total = duracao.value || Math.floor(el.duration || 0);
+    posicao.value = total;
+    salvarPosicao(true, true);
+  });
+
+  el.addEventListener("error", () => {
+    carregando.value = false;
+    tocando.value = false;
+    erroAudio.value = "Não foi possível carregar o áudio. Verifique sua conexão e tente novamente.";
+  });
+
+  elemento = el;
+  return elemento;
 }
 
-function salvarPosicao(indice, concluida = false) {
+function salvarPosicao(forcar = false, concluiuAgora = false) {
   const a = aulaAtual.value;
-  if (!a || !frases.value.length) return;
+  const total = duracao.value || a?.duracao || 0;
+  if (!a || total <= 0) return;
+  const pos = Math.max(0, Math.min(posicao.value, total));
+  const concluida = concluiuAgora || pos / total >= 0.95;
+  if (!forcar && !concluida && pos === 0) return;
+  ultimoSalvoEm = Date.now();
   atualizarAula(a.id, {
-    frase: indice,
-    frases: frases.value.length,
-    modo: "voz",
+    modo: "audio",
+    posicao: pos,
+    total,
     ...(concluida ? { concluida: true } : {}),
   });
 }
 
-function falarAtual(tokenGeracao) {
-  if (!suportado || tokenGeracao !== geracao || !tocando.value) return;
-  const lista = frases.value;
-  const i = indiceFrase.value;
-  if (i >= lista.length) {
-    tocando.value = false;
-    salvarPosicao(lista.length, true);
-    return;
+function atualizarMediaSession() {
+  if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+  const a = aulaAtual.value;
+  if (!a) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: a.titulo,
+      artist: a.curso || "Estudos",
+    });
+    navigator.mediaSession.setActionHandler("play", () => iniciar());
+    navigator.mediaSession.setActionHandler("pause", () => pausar());
+    navigator.mediaSession.setActionHandler("seekbackward", () => pularSegundos(-15));
+    navigator.mediaSession.setActionHandler("seekforward", () => pularSegundos(15));
+    navigator.mediaSession.setActionHandler("seekto", (d) => {
+      if (d.seekTime != null) irParaTempo(d.seekTime);
+    });
+  } catch {
+    // Alguns navegadores não aceitam todos os handlers.
   }
-
-  const fala = new SpeechSynthesisUtterance(lista[i]);
-  fala.lang = "pt-BR";
-  fala.rate = velocidade.value;
-  const voz = escolherVozPt();
-  if (voz) fala.voice = voz;
-
-  fala.onend = () => {
-    if (tokenGeracao !== geracao || !tocando.value) return;
-    indiceFrase.value = i + 1;
-    salvarPosicao(indiceFrase.value, indiceFrase.value >= lista.length);
-    falarAtual(tokenGeracao);
-  };
-  fala.onerror = (e) => {
-    if (tokenGeracao !== geracao) return;
-    if (e.error === "canceled" || e.error === "interrupted") return;
-    tocando.value = false;
-    erroVoz.value = "Não foi possível ler em voz alta neste navegador.";
-  };
-
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(fala);
 }
 
-export function preparar(aula, markdown, { tocar = false } = {}) {
-  const lista = extrairFrases(markdown);
+export function prepararAudio(aula, { tocar = false } = {}) {
+  if (!aula?.urlAudio) return;
+  const el = garantirElemento();
+  if (!el) return;
+
   const mesma = aulaAtual.value?.id === aula.id;
   if (!mesma) {
-    parar();
+    el.pause();
     aulaAtual.value = aula;
-    frases.value = lista;
-    const salvo = progresso.value.aulas[aula.id]?.frase ?? 0;
-    indiceFrase.value = salvo >= lista.length ? 0 : salvo;
-    erroVoz.value = null;
-  } else if (lista.length && !frases.value.length) {
-    frases.value = lista;
+    erroAudio.value = null;
+    const salvo = progresso.value.aulas[aula.id];
+    const total = salvo?.total || aula.duracao || 0;
+    const inicio = salvo?.modo === "audio" && salvo.posicao > 0 && (total === 0 || salvo.posicao < total - 3)
+      ? salvo.posicao
+      : 0;
+    duracao.value = total;
+    posicao.value = inicio;
+    pendenteSeek = inicio > 0 ? inicio : null;
+    el.src = aula.urlAudio;
+    el.playbackRate = velocidade.value;
+    el.load();
+    atualizarMediaSession();
   }
   if (tocar) iniciar();
 }
 
 export function iniciar() {
-  if (!suportado) {
-    erroVoz.value = "Seu navegador não oferece leitura em voz alta.";
-    return;
+  const el = garantirElemento();
+  if (!el || !aulaAtual.value) return;
+  if (duracao.value > 0 && posicao.value >= duracao.value - 1) {
+    el.currentTime = 0;
+    posicao.value = 0;
   }
-  if (!frases.value.length) return;
-  if (indiceFrase.value >= frases.value.length) indiceFrase.value = 0;
-  erroVoz.value = null;
-  tocando.value = true;
-  salvarPosicao(indiceFrase.value);
-  falarAtual(++geracao);
+  el.playbackRate = velocidade.value;
+  el.play().catch(() => {
+    tocando.value = false;
+    erroAudio.value = "Toque novamente para iniciar a reprodução do áudio.";
+  });
 }
 
 export function pausar() {
-  geracao++;
+  if (elemento) elemento.pause();
   tocando.value = false;
-  if (suportado) window.speechSynthesis.cancel();
 }
 
 export function parar() {
-  pausar();
+  if (elemento) {
+    elemento.pause();
+    elemento.removeAttribute("src");
+    elemento.load();
+  }
+  tocando.value = false;
+  carregando.value = false;
   aulaAtual.value = null;
-  frases.value = [];
-  indiceFrase.value = 0;
+  posicao.value = 0;
+  duracao.value = 0;
+  erroAudio.value = null;
 }
 
 export function alternar() {
@@ -112,23 +182,32 @@ export function alternar() {
   else iniciar();
 }
 
-export function irParaFrase(i) {
-  const limite = Math.max(0, frases.value.length - 1);
-  indiceFrase.value = Math.max(0, Math.min(i, limite));
-  salvarPosicao(indiceFrase.value);
-  if (tocando.value) falarAtual(++geracao);
+export function irParaTempo(segundos) {
+  const el = garantirElemento();
+  const total = duracao.value || aulaAtual.value?.duracao || 0;
+  const alvo = Math.max(0, total > 0 ? Math.min(segundos, total) : segundos);
+  posicao.value = Math.floor(alvo);
+  if (el && el.readyState >= 1) {
+    el.currentTime = alvo;
+  } else {
+    pendenteSeek = alvo;
+  }
+  salvarPosicao(true);
 }
 
-export function pularFrases(delta) {
-  irParaFrase(indiceFrase.value + delta);
+export function pularSegundos(delta) {
+  irParaTempo(posicao.value + delta);
 }
 
 export function mudarVelocidade(v) {
   velocidade.value = v;
   atualizarGeral({ velocidade: v });
-  if (tocando.value) falarAtual(++geracao);
+  if (elemento) elemento.playbackRate = v;
 }
 
 export function aplicarVelocidade(v) {
-  if (v && v !== velocidade.value) velocidade.value = v;
+  if (v && v !== velocidade.value) {
+    velocidade.value = v;
+    if (elemento) elemento.playbackRate = v;
+  }
 }

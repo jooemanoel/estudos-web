@@ -1,6 +1,6 @@
 <script setup>
 // Aulas de uma disciplina, com a situação e o progresso de cada uma.
-import { rotuloItem } from "../nucleo/formatos.js";
+import { formatarTempo, rotuloItem } from "../nucleo/formatos.js";
 
 const props = defineProps({
   aulas: { type: Array, required: true },
@@ -11,8 +11,14 @@ defineEmits(["escolher"]);
 
 function descrever(aula) {
   const p = props.progresso.aulas[aula.id];
-  if (p?.concluida) return "Concluída";
+  const prefixo = aula.urlAudio ? "🎧 " : "";
+  if (p?.concluida) return `${prefixo}Concluída`;
+  if (p?.modo === "audio" && p.posicao > 0 && (p.total || aula.duracao)) {
+    return `${prefixo}${formatarTempo(p.posicao)} de ${formatarTempo(p.total || aula.duracao)}`;
+  }
   if (p?.frase > 0 && p.frases) return `Trecho ${p.frase} de ${p.frases}`;
+  if (aula.urlAudio && aula.duracao) return `${prefixo}Áudio · ${formatarTempo(aula.duracao)}`;
+  if (aula.urlAudio) return `${prefixo}Áudio`;
   return "Não iniciada";
 }
 </script>

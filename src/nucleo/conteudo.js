@@ -8,6 +8,12 @@ const baseComBarra = (base = URL_CONTEUDO) => (base.endsWith("/") ? base : `${ba
 const urlDoCurso = (curso, caminho, hash, base = URL_CONTEUDO) =>
   `${baseComBarra(base)}cursos/${curso}/${caminho}${hash ? `?v=${hash}` : ""}`;
 
+export const urlAudio = (caminho, hash, base = URL_CONTEUDO) => {
+  if (!caminho) return null;
+  if (/^https?:\/\//i.test(caminho)) return caminho;
+  return `${baseComBarra(base)}${caminho}${hash ? `?v=${hash}` : ""}`;
+};
+
 export const urlCatalogo = (curso, base = URL_CONTEUDO) => `${baseComBarra(base)}cursos/${curso}/catalogo.json`;
 export const urlCursos = (base = URL_CONTEUDO) => `${baseComBarra(base)}cursos.json`;
 export const urlQuestoesDisciplina = (curso, qInfo, base = URL_CONTEUDO) =>
@@ -40,6 +46,7 @@ export function prepararCatalogo(c, base = URL_CONTEUDO) {
       itens: a.itens?.length ? a.itens : [a.item],
       urlTexto: a.texto ? urlDoCurso(curso, a.texto, a.textoHash, base) : null,
       urlResumo: a.resumo ? urlDoCurso(curso, a.resumo, a.resumoHash, base) : null,
+      urlAudio: a.audio ? urlAudio(a.audio, a.audioHash, base) : null,
     })),
     questoes: (c.questoes ?? []).map((q) => ({
       ...q,

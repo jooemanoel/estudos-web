@@ -35,8 +35,9 @@ export function macrotemas(catalogo) {
   return saida;
 }
 
-/** Rótulo curto da aula, para a barra: "3.2.4", "1.4.1 p2", "D4" (discursiva), "R1" (revisão) ou "Aula 3". */
+/** Rótulo curto da aula, para a barra: "3.2.4", "1.4.1 p2", "Intro", "D4" (discursiva), "R1" (revisão) ou "Aula 3". */
 export function rotuloCurto(aula) {
+  if (aula.tipo === "introducao") return aula.item === "Introdução 1" ? "Intro" : aula.item.replace(/^Introdução\s+/, "Intro ");
   if (aula.tipo) return aula.item.replace(/^(\p{L})\p{L}*\s+/u, "$1");
   if (aula.rotulo) return rotuloItem(aula);
   return aula.parte ? `${aula.item} p${aula.parte}` : aula.item;
