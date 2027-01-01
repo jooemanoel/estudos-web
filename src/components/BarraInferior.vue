@@ -1,16 +1,15 @@
 <script setup>
-// Barra inferior, no modelo do app da Bíblia: tamanho do texto, tema, busca e aula anterior/próxima.
+// Barra inferior: tamanho do texto, tema, busca e navegação anterior/próxima (aula ou questão).
 import Icone from "./Icone.vue";
-import { rotuloItem } from "../nucleo/formatos.js";
 import { FONTE_MAX, FONTE_MIN, alternarTema, aumentarFonte, diminuirFonte, tamanhoFonte, tema } from "../composables/usePreferencias.js";
 
 defineProps({
-  anterior: { type: Object, default: null },
-  proxima: { type: Object, default: null },
+  podeAnterior: { type: Boolean, default: false },
+  podeProxima: { type: Boolean, default: false },
+  rotuloAnterior: { type: String, default: "Anterior" },
+  rotuloProxima: { type: String, default: "Próxima" },
 });
-defineEmits(["abrir", "buscar"]);
-
-const nome = (aula) => `${rotuloItem(aula)} · ${aula.titulo}`;
+defineEmits(["anterior", "proxima", "buscar"]);
 </script>
 
 <template>
@@ -32,26 +31,26 @@ const nome = (aula) => `${rotuloItem(aula)} · ${aula.titulo}`;
       >
         <Icone :nome="tema === 'escuro' ? 'temaClaro' : 'temaEscuro'" />
       </button>
-      <button class="botao-icone" aria-label="Buscar nas aulas" title="Buscar nas aulas (/)" @click="$emit('buscar')">
+      <button class="botao-icone" aria-label="Buscar" title="Buscar (/)" @click="$emit('buscar')">
         <Icone nome="buscar" />
       </button>
     </div>
     <div class="grupo">
       <button
         class="botao-icone"
-        :disabled="!anterior"
-        :aria-label="anterior ? `Anterior: ${nome(anterior)}` : 'Aula anterior'"
-        :title="anterior ? nome(anterior) : ''"
-        @click="$emit('abrir', anterior)"
+        :disabled="!podeAnterior"
+        :aria-label="rotuloAnterior"
+        :title="podeAnterior ? rotuloAnterior : ''"
+        @click="$emit('anterior')"
       >
         <Icone nome="anterior" />
       </button>
       <button
         class="botao-icone"
-        :disabled="!proxima"
-        :aria-label="proxima ? `Próxima: ${nome(proxima)}` : 'Próxima aula'"
-        :title="proxima ? nome(proxima) : ''"
-        @click="$emit('abrir', proxima)"
+        :disabled="!podeProxima"
+        :aria-label="rotuloProxima"
+        :title="podeProxima ? rotuloProxima : ''"
+        @click="$emit('proxima')"
       >
         <Icone nome="seguinte" />
       </button>

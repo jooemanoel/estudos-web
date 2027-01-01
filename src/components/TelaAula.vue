@@ -157,7 +157,7 @@ function aoBuscarTempo(ev) {
     <template v-if="aba">
       <p v-if="erros[aba]" class="aviso erro">{{ erros[aba] }}</p>
       <p v-else-if="textos[aba] == null" class="detalhe">Carregando…</p>
-      <div v-else class="cartao-base"><Resumo :markdown="textos[aba]" /></div>
+      <div v-else class="conteudo-aula"><Resumo :markdown="textos[aba]" /></div>
     </template>
 
     <div class="acoes-aula">

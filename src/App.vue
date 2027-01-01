@@ -25,6 +25,7 @@ import { aplicarVelocidade, aulaAtual } from "./composables/useLeitor.js";
 import { atualizarAula, atualizarGeral, progresso, sincronizacao, sincronizar } from "./composables/useProgresso.js";
 import { ID_SIMULADO, MAXIMO_NO_CADERNO, useQuestoes } from "./composables/useQuestoes.js";
 import { ehCertoErrado } from "./nucleo/conteudo.js";
+import { rotuloItem } from "./nucleo/formatos.js";
 import { aulaInicial, cursoDaAula, macrotemas as agrupar, rotuloCurto, siglaCurso } from "./nucleo/navegacao.js";
 import { gravarLocal, lerLocal } from "./services/armazenamento.js";
 import { atualizarCatalogo, atualizarCursos, catalogoLocal, cursosLocal } from "./services/conteudo.js";
@@ -99,6 +100,34 @@ watch(
   },
   { immediate: true }
 );
+
+const emQuestoesAtivas = computed(
+  () => abaEstudo.value === "questoes" && !!q.questaoAtual.value && !q.sessao.value?.encerrada
+);
+const podeAnteriorBarra = computed(() => (abaEstudo.value === "questoes" ? emQuestoesAtivas.value && q.temAnterior.value : !!anterior.value));
+const podeProximaBarra = computed(() => (abaEstudo.value === "questoes" ? emQuestoesAtivas.value : !!proxima.value));
+const rotuloAnteriorBarra = computed(() => {
+  if (abaEstudo.value === "questoes") return "Questão anterior";
+  return anterior.value ? `Anterior: ${rotuloItem(anterior.value)} · ${anterior.value.titulo}` : "Aula anterior";
+});
+const rotuloProximaBarra = computed(() => {
+  if (abaEstudo.value === "questoes") return q.ehUltimaQuestao.value ? "Encerrar sessão" : "Próxima questão";
+  return proxima.value ? `Próxima: ${rotuloItem(proxima.value)} · ${proxima.value.titulo}` : "Próxima aula";
+});
+function irAnteriorBarra() {
+  if (abaEstudo.value === "questoes") {
+    if (emQuestoesAtivas.value && q.temAnterior.value) q.anterior();
+  } else if (anterior.value) {
+    abrirAula(anterior.value);
+  }
+}
+function irProximaBarra() {
+  if (abaEstudo.value === "questoes") {
+    if (emQuestoesAtivas.value) q.proxima();
+  } else if (proxima.value) {
+    abrirAula(proxima.value);
+  }
+}
 
 const emLeitura = computed(() => !entrando.value && !!cursoId.value && !q.caderno.value);
 const mostrarMiniPlayer = computed(
@@ -389,7 +418,6 @@ onUnmounted(() => {
         >
           Questões <span v-if="q.todasQuestoes.value.length" class="contagem-aba">({{ q.todasQuestoes.value.length }})</span>
         </button>
-        <button v-if="q.totalSimulado.value > 0" type="button" class="acao-curso" @click="abrirSimulado">Simulado</button>
         <button
           v-if="q.todasQuestoes.value.length > 0"
           type="button"
@@ -481,12 +509,6 @@ onUnmounted(() => {
         <template v-else-if="q.questaoAtual.value">
           <div class="cabecalho-questao">
             <span class="detalhe">Questão {{ q.indiceAtual.value + 1 }} de {{ q.questoes.value.length }}</span>
-            <div class="navegacao-questao">
-              <button type="button" class="botao-secundario" :disabled="!q.temAnterior.value" @click="q.anterior">‹ Anterior</button>
-              <button type="button" class="botao-secundario" @click="q.proxima">
-                {{ q.ehUltimaQuestao.value ? "Encerrar" : "Próxima ›" }}
-              </button>
-            </div>
           </div>
 
           <QuestaoItem
@@ -514,7 +536,16 @@ onUnmounted(() => {
   </main>
 
   <MiniPlayer v-if="mostrarMiniPlayer" @abrir="abrirPeloMiniPlayer" />
-  <BarraInferior v-if="emLeitura" :anterior="anterior" :proxima="proxima" @abrir="abrirAula" @buscar="abrirJanela('busca')" />
+  <BarraInferior
+    v-if="emLeitura"
+    :pode-anterior="podeAnteriorBarra"
+    :pode-proxima="podeProximaBarra"
+    :rotulo-anterior="rotuloAnteriorBarra"
+    :rotulo-proxima="rotuloProximaBarra"
+    @anterior="irAnteriorBarra"
+    @proxima="irProximaBarra"
+    @buscar="abrirJanela('busca')"
+  />
 
   <Janela :titulo="tituloJanela" :aberta="janela !== null" :alta="janela === 'busca'" @fechar="fecharJanela">
     <ListaCursos v-if="janela === 'curso'" :cursos="cursos" :atual="cursoId" :progresso="progresso" @escolher="escolherCurso" />
