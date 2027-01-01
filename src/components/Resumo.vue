@@ -11,6 +11,8 @@ const props = defineProps({ markdown: { type: String, required: true } });
 const grupos = computed(() => {
   const saida = [];
   for (const [n, bloco] of blocosMarkdown(props.markdown).entries()) {
+    // O título inicial (#) repete o cabeçalho da tela da aula.
+    if (n === 0 && bloco.tipo === "titulo" && bloco.nivel === 1) continue;
     const b = { ...bloco, n };
     const ultimo = saida.at(-1);
     if (b.tipo === "item") {

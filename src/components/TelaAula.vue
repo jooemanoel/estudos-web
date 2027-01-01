@@ -115,7 +115,7 @@ function aoBuscarTempo(ev) {
   <section ref="raiz">
     <p class="detalhe disciplina-aula">{{ disciplina }}</p>
     <h2 class="titulo-aula-tela">{{ rotuloItem(aula) }} · {{ aula.titulo }}</h2>
-    <p v-if="aula.descricao" class="detalhe" style="margin: 0 0 12px">{{ aula.descricao }}</p>
+    <p v-if="aula.descricao" class="detalhe descricao-aula">{{ aula.descricao }}</p>
 
     <div v-if="temAudio" ref="elPlayer" class="cartao-base player">
       <div class="tempos">

@@ -101,6 +101,54 @@ watch(
   { immediate: true }
 );
 
+const opcoesFiltroQuestoes = computed(() => {
+  const lista = [];
+  if (qtdQuestoesAula.value > 0) {
+    lista.push({
+      chave: "aula",
+      curto: "Aula",
+      rotulo: `Desta aula (${qtdQuestoesAula.value})`,
+      ativo: Array.isArray(q.sessao.value?.idTopico),
+      acao: () => q.iniciar(filtroQuestoesDaAula.value),
+    });
+  }
+  if (disciplina.value) {
+    lista.push({
+      chave: "disciplina",
+      curto: "Disciplina",
+      rotulo: `Disciplina (${q.contarQuestoes(disciplina.value.secao)})`,
+      ativo: q.sessao.value?.idTopico === disciplina.value.secao,
+      acao: () => q.iniciar(disciplina.value.secao),
+    });
+  }
+  lista.push({
+    chave: "todas",
+    curto: "Todas",
+    rotulo: `Todas (${q.todasQuestoes.value.length})`,
+    ativo: q.sessao.value?.idTopico === null,
+    acao: () => q.iniciar(null),
+  });
+  if (q.totalSimulado.value > 0) {
+    lista.push({
+      chave: "simulado",
+      curto: "Simulado",
+      rotulo: `Simulado (${q.totalSimulado.value})`,
+      ativo: q.sessao.value?.idTopico === ID_SIMULADO,
+      acao: () => abrirSimulado(),
+    });
+  }
+  return lista;
+});
+
+const rotuloFiltroAtual = computed(
+  () => opcoesFiltroQuestoes.value.find((o) => o.ativo)?.curto ?? "Todas"
+);
+
+function escolherFiltroQuestoes(opcao) {
+  fecharJanela();
+  opcao.acao();
+}
+
 const emQuestoesAtivas = computed(
   () => abaEstudo.value === "questoes" && !!q.questaoAtual.value && !q.sessao.value?.encerrada
 );
@@ -241,6 +289,8 @@ const tituloJanela = computed(
       curso: "Curso",
       disciplina: "Disciplina",
       aula: disciplinaDaJanela.value?.rotulo ?? "Aula",
+      filtroQuestoes: "Filtrar questões",
+      seletorQuestao: "Ir para questão",
       busca: `Buscar em ${siglaCurso(curso.value)}`,
       conta: "Conta",
     })[janela.value] ?? ""
@@ -418,14 +468,6 @@ onUnmounted(() => {
         >
           Questões <span v-if="q.todasQuestoes.value.length" class="contagem-aba">({{ q.todasQuestoes.value.length }})</span>
         </button>
-        <button
-          v-if="q.todasQuestoes.value.length > 0"
-          type="button"
-          class="acao-curso"
-          @click="q.abrirImpressao(disciplina?.secao ?? null)"
-        >
-          Caderno
-        </button>
       </div>
 
       <template v-if="abaEstudo === 'aula'">
@@ -452,41 +494,25 @@ onUnmounted(() => {
       </template>
 
       <section v-else class="area-questoes">
-        <div class="filtros-questoes">
-          <button
-            v-if="qtdQuestoesAula > 0"
-            type="button"
-            class="chip"
-            :class="{ ativo: Array.isArray(q.sessao.value?.idTopico) }"
-            @click="q.iniciar(filtroQuestoesDaAula)"
-          >
-            Desta aula ({{ qtdQuestoesAula }})
-          </button>
-          <button
-            v-if="disciplina"
-            type="button"
-            class="chip"
-            :class="{ ativo: q.sessao.value?.idTopico === disciplina.secao }"
-            @click="q.iniciar(disciplina.secao)"
-          >
-            Disciplina ({{ q.contarQuestoes(disciplina.secao) }})
+        <div class="barra-questoes">
+          <button type="button" class="chip ativo botao-barra-q" @click="abrirJanela('filtroQuestoes')">
+            <span class="reticencias">{{ rotuloFiltroAtual }} ▾</span>
           </button>
           <button
             type="button"
-            class="chip"
-            :class="{ ativo: q.sessao.value?.idTopico === null }"
-            @click="q.iniciar(null)"
+            class="chip botao-barra-q"
+            :disabled="!q.questoes.value.length"
+            @click="abrirJanela('seletorQuestao')"
           >
-            Todas ({{ q.todasQuestoes.value.length }})
+            {{ q.questoes.value.length ? `${q.indiceAtual.value + 1} / ${q.questoes.value.length} ▾` : "—" }}
           </button>
           <button
-            v-if="q.totalSimulado.value > 0"
             type="button"
-            class="chip"
-            :class="{ ativo: q.sessao.value?.idTopico === ID_SIMULADO }"
-            @click="abrirSimulado"
+            class="chip botao-barra-q"
+            :disabled="!q.todasQuestoes.value.length"
+            @click="q.abrirImpressao(q.sessao.value?.idTopico ?? disciplina?.secao ?? null)"
           >
-            Simulado ({{ q.totalSimulado.value }})
+            Caderno
           </button>
         </div>
 
@@ -507,10 +533,6 @@ onUnmounted(() => {
         />
 
         <template v-else-if="q.questaoAtual.value">
-          <div class="cabecalho-questao">
-            <span class="detalhe">Questão {{ q.indiceAtual.value + 1 }} de {{ q.questoes.value.length }}</span>
-          </div>
-
           <QuestaoItem
             :questao="q.questaoAtual.value"
             :formato-curso="curso?.formato"
@@ -563,6 +585,31 @@ onUnmounted(() => {
       :progresso="progresso"
       @escolher="abrirAula"
     />
+    <ul v-else-if="janela === 'filtroQuestoes'" class="opcoes">
+      <li v-for="op in opcoesFiltroQuestoes" :key="op.chave">
+        <button :class="{ atual: op.ativo }" :aria-current="op.ativo || undefined" @click="escolherFiltroQuestoes(op)">
+          <span class="corpo"><strong>{{ op.rotulo }}</strong></span>
+          <span v-if="op.ativo" class="marca" aria-hidden="true">✓</span>
+        </button>
+      </li>
+    </ul>
+    <div v-else-if="janela === 'seletorQuestao'" class="grade-questoes">
+      <button
+        v-for="(item, idx) in q.questoes.value"
+        :key="item.id"
+        type="button"
+        class="celula-questao"
+        :class="{
+          atual: !q.sessao.value?.encerrada && idx === q.indiceAtual.value,
+          correta: q.sessao.value?.respostas?.[item.id]?.acertou === true,
+          incorreta: q.sessao.value?.respostas?.[item.id]?.acertou === false,
+        }"
+        :aria-current="!q.sessao.value?.encerrada && idx === q.indiceAtual.value ? 'step' : undefined"
+        @click="() => { fecharJanela(); q.irParaQuestao(idx); }"
+      >
+        {{ idx + 1 }}
+      </button>
+    </div>
     <template v-else-if="janela === 'busca'">
       <div class="abas" style="margin-top: 0">
         <button :class="{ ativo: abaBusca === 'aulas' }" @click="abaBusca = 'aulas'">Aulas</button>
